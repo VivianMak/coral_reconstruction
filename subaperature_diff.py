@@ -74,6 +74,34 @@ def compare_imgs(img1, img2, threshold=None):
 
 
 """
+Given two images and their difference, plot them side by side
+"""
+def plot_comparison(img1, img2, dif, n, m):
+
+    # Make subplot for comparison
+    images = [img1, img2, dif]
+
+    fig, axes = plt.subplots(1,3, figsize=(14.2, 3.9))
+
+    titles = ['Image 1', 'Image 2', 'Image Dif', 'Overlapped']
+
+    for ax, im, title in zip(axes.flat, images, titles):
+        ax.imshow(im, cmap='gray' if im.ndim == 2 else None)
+        ax.set_title(title)
+        # ax.axis('off')  # Hide axis ticks and labels
+
+    subplot_title = "Pixel Diff in Subaperature (FAR)"
+
+    plt.tight_layout()
+    fig.suptitle(f"{subplot_title} [img {n}, {m}]")
+    # fig.savefig(os.path.join(paths.IMG_DOC, f"{subplot_title}.png"), dpi=150, bbox_inches='tight')
+
+    plt.show()
+
+    return None
+
+
+"""
 Given a 13 by 13 view, create a heatmap of the pixel disparity between images
 """
 def create_heatmap():
@@ -110,26 +138,65 @@ def create_heatmap():
     )
 
     plt.show()
-    
+
+
+    return None
+
+
+"""
+Create a 13 by 13 heatmap of the pixel disparity between every view and the center view
+"""
+def create_center_heatmap():
+
+    # Center view of the grid (06_06)
+    center = VIEWS // 2
+    center_img = cv2.imread(view_paths[center * VIEWS + center])
+    center_img = cv2.cvtColor(center_img, cv2.COLOR_BGR2RGB)
+
+    # Create 2d array of percentage dif against the center view
+    percentages = np.zeros((VIEWS, VIEWS), dtype=float)
+
+    for row in range(VIEWS):
+        for col in range(VIEWS):
+
+            img = cv2.imread(view_paths[row * VIEWS + col])
+            img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+            _, results = compare_imgs(center_img, img)
+
+            percentages[row, col] = results[0]
+
+    sns.heatmap(percentages, annot=True, fmt=".1f", cmap="coolwarm")
+    plt.title("Percent Pixel Change vs Center View (at 06_06)")
+    plt.xlabel("Column")
+    plt.ylabel("Row")
+
+    plt.savefig(
+        os.path.join(paths.IMG_DOC, "subaperature_heatmap_center.png"),
+        dpi=150,
+        bbox_inches='tight'
+    )
+
+    plt.show()
 
     return None
 
 
 
 def main():
-
-    # print("Total Viewpoints:", len(view_paths))
-
-    create_heatmap()
-
-    return None
     
-
     n = 3
+    m = 166
+
+    # Check that the index is less than the total images
+    if n >= len(view_paths) or m >= len(view_paths):
+        raise IndexError(
+            f"n={n}, m={m} out of range: only {len(view_paths)} views (0-{len(view_paths) - 1})"
+        )
 
     # Load images in rgb
     img1 = cv2.imread(view_paths[n])
-    img2 = cv2.imread(view_paths[n+1])
+    img2 = cv2.imread(view_paths[m])
 
     img1 = cv2.cvtColor(img1, cv2.COLOR_BGR2RGB)
     img2 = cv2.cvtColor(img2, cv2.COLOR_BGR2RGB)
@@ -137,26 +204,11 @@ def main():
     # Compare difference in two images
     dif, results = compare_imgs(img1, img2)
 
+    plot_comparison(img1, img2, dif, n, m)
 
-    # Make subplot for comparison
-    images = [img1, img2, dif]
 
-    fig, axes = plt.subplots(1,3, figsize=(14.2, 3.9))
-
-    titles = ['Image 1', 'Image 2', 'Image Dif', 'Overlapped']
-
-    for ax, im, title in zip(axes.flat, images, titles):
-        ax.imshow(im, cmap='gray' if im.ndim == 2 else None)
-        ax.set_title(title)
-        # ax.axis('off')  # Hide axis ticks and labels
-
-    subplot_title = "Pixel Diff in Subaperature (CLOSE)"
-    
-    plt.tight_layout()
-    fig.suptitle(subplot_title + " [img 3, 4]")
-    fig.savefig(os.path.join(paths.IMG_DOC, f"{subplot_title}.png"), dpi=150, bbox_inches='tight')
-    
-    plt.show()
+    # create_heatmap()
+    # create_center_heatmap()
 
 
 

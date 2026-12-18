@@ -28,6 +28,9 @@
 - how does mediapipe  limb / linear asumption
 - tatum robotics limbs
 
+---
+
+<br>
 
 ## 1. Working with sub aperatures
 
@@ -60,11 +63,21 @@ For the close subaperatures:
 ![](images/close_subaperature.png)
 
 
-Now, I wanted to see the change in pixels of different sub aperatures across the entire 13 by 13 grid. It makes sense that the diagonal represents and identical image and the corners of the heatmap show the pixel difference.
+Now, I wanted to see the **percentage change** in pixels of different sub aperatures across the entire 13 by 13 grid. It makes sense that the diagonal represents and identical image and the corners of the heatmap show the pixel difference.
+
 
 ![](images/subaperature_heatmap.png)
 
+One interesting thing to note is that the top most corner does not have the highest pixel change because the lens is circular. This is also shown when comparing all the images to the center most image at `06_06`.
 
-## 2. Extracting Key Points
+![](images/subaperature_heatmap_center.png)
+
+
+## 2. Aligning Depth Maps
+
+https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2015_CVPR_paper.pdf
+
+
+## 3. Extracting Key Points
 
 __Why: My current approach is to map the key points of each tentacle to map across the different viewpoint/subaperature. The usage of the keypoints are to create a representative representation to make the deformation node. We don't need keypoints for feature matching within a single shot because of geometric knowledge.__
