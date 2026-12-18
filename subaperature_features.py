@@ -1,6 +1,7 @@
 import os
 import glob
 import cv2
+import numpy as np
 import matplotlib.pyplot as plt
 
 from lib import paths
@@ -41,7 +42,7 @@ def extract_features(img):
 
     # ORB
     orb = cv2.ORB_create(
-        nfeatures=200, 
+        nfeatures=500, 
         # fastThreshold=10
     )
     kp, des = orb.detectAndCompute(gray_clahe, None)
@@ -95,7 +96,33 @@ def match_features(des1, des2):
 
     return good_matches
 
-    
+
+"""
+Keep only the matches consistent with a single epipolar geometry (RANSAC)
+"""
+def ransac_filter(matches, kp1, kp2, reproj_thresh=2.0, confidence=0.99):
+
+    # Fitting the fundamental matrix needs at least 8 correspondences
+    if len(matches) < 8:
+        print(f"[RANSAC] only {len(matches)} matches, need 8+ -- skipping filter")
+        return matches
+
+    pts1 = np.float32([kp1[m.queryIdx].pt for m in matches])
+    pts2 = np.float32([kp2[m.trainIdx].pt for m in matches])
+
+    _, mask = cv2.findFundamentalMat(pts1, pts2, cv2.FM_RANSAC, reproj_thresh, confidence)
+
+    # RANSAC can fail to reach consensus
+    if mask is None:
+        print("[RANSAC] no consensus found -- keeping all matches")
+        return matches
+
+    inliers = [m for m, keep in zip(matches, mask.ravel()) if keep]
+    print(f"[RANSAC] {len(inliers)}/{len(matches)} matches are geometrically consistent")
+
+    return inliers
+
+
 
 def show_matches(n, img1, kp1, m, img2, kp2, good_matches):
     # Draw matches with dark green color (BGR: (0, 100, 0))
@@ -107,10 +134,14 @@ def show_matches(n, img1, kp1, m, img2, kp2, good_matches):
         flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS
     )
 
-    # Display the matches
-    cv2.imshow("Subaperature Matches", img_matches)
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
+    # Display the matches in a matplotlib figure so it gets a figure title
+    fig = plt.figure(figsize=(14.2, 5))
+    plt.imshow(cv2.cvtColor(img_matches, cv2.COLOR_BGR2RGB))
+    plt.axis('off')
+
+    fig.suptitle(f"Subaperature Matches - views {n} and {m} ({len(good_matches)} filtered matches)")
+    plt.tight_layout()
+    plt.show()
 
 def main():
 
@@ -131,6 +162,7 @@ def main():
     kp2, des2, gray2 = extract_features(img2)
 
     matches = match_features(des1, des2)
+    # matches = ransac_filter(matches, kp1, kp2)
 
     # Extract features convert to gray, skip converting to rgb
     img1 = cv2.cvtColor(img1, cv2.COLOR_BGR2RGB)
@@ -168,3 +200,64 @@ if __name__=="__main__":
 
 #     plt.tight_layout()
 #     plt.show()
+
+
+"""
+DEPTH filtering
+"""
+
+def depth_at(depth_map, pt):
+    """Sample a depth map at a keypoint's (subpixel) location.
+
+    Keypoint coords are floats, depth maps are indexed [row, col] = [y, x],
+    so round and clamp to stay inside the array.
+    """
+    x, y = int(round(pt[0])), int(round(pt[1]))
+    y = min(max(y, 0), depth_map.shape[0] - 1)
+    x = min(max(x, 0), depth_map.shape[1] - 1)
+
+    return depth_map[y, x]
+
+
+def filter_kp_by_depth(kp, des, depth_map, dmin, dmax):
+    """Keep only the keypoints whose depth falls inside [dmin, dmax].
+
+    Run before matching, to throw away background (wall, table) keypoints so
+    they never get the chance to form a false match in the first place.
+    """
+    keep = [i for i, k in enumerate(kp) if dmin <= depth_at(depth_map, k.pt) <= dmax]
+
+    kp_filtered = [kp[i] for i in keep]
+    # descriptor rows must be re-indexed with the SAME indices, otherwise each
+    # descriptor no longer corresponds to its keypoint
+    des_filtered = des[keep] if des is not None else None
+
+    print(f"[Depth] kept {len(kp_filtered)}/{len(kp)} keypoints within depth [{dmin}, {dmax}]")
+
+    return kp_filtered, des_filtered
+
+
+def filter_matches_by_depth(matches, kp1, kp2, depth1, depth2, tol=0.01):
+    """Drop matches whose two endpoints disagree on depth.
+
+    The same physical point should sit at a similar depth in both frames, so a
+    large disagreement suggests a false match.
+    """
+    if not matches:
+        return matches
+
+    d1 = np.array([depth_at(depth1, kp1[m.queryIdx].pt) for m in matches])
+    d2 = np.array([depth_at(depth2, kp2[m.trainIdx].pt) for m in matches])
+
+    # PlenoptiCam normalizes each frame's depth.pfm to [0,1] independently, so a
+    # constant per-frame offset survives even for correct matches. Measured ~0.03
+    # between IMG_0152/IMG_0162, which is larger than tol -- subtract it first or
+    # the filter rejects everything.
+    offset = np.median(d1 - d2)
+    resid = np.abs((d1 - d2) - offset)
+
+    inliers = [m for m, r in zip(matches, resid) if r <= tol]
+    print(f"[Depth] {len(inliers)}/{len(matches)} matches agree on depth "
+          f"(tol={tol}, offset={offset:+.4f})")
+
+    return inliers
