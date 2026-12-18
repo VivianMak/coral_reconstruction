@@ -87,17 +87,14 @@ One interesting thing to note is that the top most corner does not have the high
 
 ## 2. Aligning Depth Maps
 
-__Why: With a bigger range of subaperature, we can extract more information and see more "around" objects in the frame.__
+__Why: With a bigger range of subaperature, we can extract more information and see more "around" objects in the frame. Unfortunately, the depth map is only mapped to the center-most subaperature. The other subaperatures are not that useful, unless we have depth information for them.__
 
-- with more information, and one depth map, we want to correspond the different features in the different subaperatures to the center image because the depth map is corresponding to the center image
-- there is one depth map
-
-hypothesis
-- there is only one depth map
-- maybe we can correlate the shift to a depth map shift
-
-[Resources](#resources)
-- CVPR 2015: [Accurate Depth Map Estimation from a Lenslet Light Field Camera](https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2015_CVPR_paper.pdf)
+TODO
+- found a paper (linked in [Resources](#resources)) to estimate a more accurate depth map for subaperatures with small baselines.
+    - Source code: [google drive](https://drive.google.com/file/d/0B2553ggh3QTcS01zU0RjOG5FTjQ/view?resourcekey=0-IXZycZsr20DbUj8MP0hGiw) in matlab
+        - Cltr F 2015 here https://sites.google.com/site/hgjeoncv/publications/conferences
+    - a C++ implementation: https://github.com/lwhsd/depth-estimation-light-field
+- will just convert code to python
 
 ## 3. Extracting Key Points
 
@@ -105,7 +102,7 @@ __Why: My current approach is to map the key points of each tentacle to map acro
 
 <br>
 
-### Test 1: Feature Extraction and Matching
+### Test 3.1: Feature Extraction and Matching
 ---
 
 First, I wanted to test how well classic feature extraction and matching algorithms work. I tested SIFT and ORB without any configurations.
@@ -144,17 +141,25 @@ I added a `RANSAC` filter:
 The method is not performing well as expected because of the similar features.
 
 ### Next Steps / Additional Questions
+- use depth as an additional filter for correspondances
 
 <br>
 
-### Test 2: FFT -> High-Pass Filter -> Edge Detection -> ICP
+### Test 3.2: FFT -> High-Pass Filter -> Edge Detection
 ---
+
+File: [image_fft.py](../image_fft.py)
 
 I want to test peforming a 2D fourier transform, then applying a high pass filter to isolate the tentacle edges. I think this is useful because the edge gives me a shape for the deformation node of each tentacle, like playing connect the dots. To account for the overlap, I can attach the depth value to each point and set a threshold of depth range for each tentacle.
 
 After isolating a certain depth's deformation node, I could perform ICP to find the rotation and translation matrix. The transformation from frame n to frame n+1 per deformation node could be defined as the motion model.
 
 However, between subaperatures, would this be useful?
+
+### Method
+1. Convert to frequency domain
+2. Filter out low frequencies with a circular mask
+3. Apply edge detection operators
 
 Applying the DFT and high pass filter to keep the edges of the image
 ![](images/DFT_HighPass_84.png)
@@ -164,16 +169,46 @@ Applying edge detection WITHOUT the high-pass filter above:
 ![](images/Edge_Detection_84.png)
 ![](images/Edge_Detection_141.png)
 
-Applying edge detection WITH the hihg-pass filter above:
+Applying edge detection WITH the high-pass filter above:
 ![](images/Edge_Detection_84_filtered.png)
 ![](images/Edge_Detection_141_filtered.png)
 
-### Method
+### Results
+- Using the same thresholds, the edge detectors performed better without  the high pass filter.
+- The shape of the tentacle is very pronounced.
 
+### Next Steps / Additional Questions
+- Sweeping through the thresholds, but it's hard to do that per subaperatures -> apply RANSAC to filter noise
 
-## 3. Deformation Nodes
+## 4. Deformation Nodes
 
+### TEST 4.1: Defining the Closed Edges
+__Why: The coral has many similar features. In order to track each tentacle across frames, one method is to highlight each tentacle individually. This provides a foundation to additional layers like dynamic models of a tentacle or differentiating the different tentacles.__
 
+TODO
+- this could be represented as a voxel (3D edge)
+
+### TEST 4.2: Sampling Points of Movement Along a Single Tentacle
+__Why: We need a representative sample of points to track across frames. Tracking every single voxel would be computationally expensive. First steps could be to brute force every single voxel.__
+
+TODO
+- hand select points first
+- see [warp model branch](https://github.com/VivianMak/coral_reconstruction/blob/warp-model/WarpField.py)
+    - run WarpField.py and hand select points w/ open3d library
+
+### TEST 4.3: ICP on Closed Edges Between Frames
+__Why: After filtering by depth, isolating a tentacle, and have a representative sample of points along the tentacle, in order to find the movement, we can perform ICP with the points that define the edge. This will give us a transformation matrix along each sample point. This also accounts for random or non-rigid deformations. HOWEVER, this doesn't account for elasticity.__
+
+TODO
+- use previous ICP code from [softsys project](https://github.com/VivianMak/pose_graph_optimization_for_SLAM/blob/main/pose_graph_optimization/src/icp.cpp)
+
+### TEST 4.4: Elasticity as a Measurement of Surface Area
+__Why: Test 4.3 doesn't account for elasticity. By knowing the 3D closed edge, we can calculate the surface area of the tentacle.__
+
+TODO
+- This is also a brainstormed metric of how "good" the reconstruction is. IF we are already calculating the surface area, we can also keep track of the "empty" or unseen areas.
+
+<br>
 
 ## Resources
 
