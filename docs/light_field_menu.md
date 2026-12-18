@@ -78,7 +78,7 @@ One interesting thing to note is that the top most corner does not have the high
 
 - When incorporating as much information as possible, use subaperatures that are **near but not** at the edges. Those subaperatures show more of what is "around" the object.
 
-### More Questions
+### Next Steps / Additional Questions
 - why are the the change in the edges not greater than ones slightly inwards
     - Need to try another image to see if the max change is consistent with this image (0227)
 
@@ -96,14 +96,17 @@ hypothesis
 - there is only one depth map
 - maybe we can correlate the shift to a depth map shift
 
-https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2015_CVPR_paper.pdf
-
+[Resources](#resources)
+- CVPR 2015: [Accurate Depth Map Estimation from a Lenslet Light Field Camera](https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2015_CVPR_paper.pdf)
 
 ## 3. Extracting Key Points
 
 __Why: My current approach is to map the key points of each tentacle to map across the different viewpoint/subaperature. The usage of the keypoints are to create a representative representation to make the deformation node. We don't need keypoints for feature matching within a single shot because of geometric knowledge.__
 
 <br>
+
+### Test 1: Feature Extraction and Matching
+---
 
 First, I wanted to test how well classic feature extraction and matching algorithms work. I tested SIFT and ORB without any configurations.
 
@@ -130,3 +133,69 @@ With `200 features`, ORB still captures more important points, but is more conce
 ![](images/ORB_feature_extraction_200.png)
 
 ### Feature Matching
+
+Next, I am performing `FLANN` feature matching with 300 extracted features and passing the descriptors through the `Lowes Ratio Test: < 0.8`:
+![](images/FLANN_300matches_no_ransac.png)
+
+I added a `RANSAC` filter:
+![](images/FLANN_300matches_ransac.png)
+
+### Results
+The method is not performing well as expected because of the similar features.
+
+### Next Steps / Additional Questions
+
+<br>
+
+### Test 2: FFT -> High-Pass Filter -> Edge Detection -> ICP
+---
+
+I want to test peforming a 2D fourier transform, then applying a high pass filter to isolate the tentacle edges. I think this is useful because the edge gives me a shape for the deformation node of each tentacle, like playing connect the dots. To account for the overlap, I can attach the depth value to each point and set a threshold of depth range for each tentacle.
+
+After isolating a certain depth's deformation node, I could perform ICP to find the rotation and translation matrix. The transformation from frame n to frame n+1 per deformation node could be defined as the motion model.
+
+However, between subaperatures, would this be useful?
+
+Applying the DFT and high pass filter to keep the edges of the image
+![](images/DFT_HighPass_84.png)
+![](images/DFT_HighPass_141.png)
+
+Applying edge detection WITHOUT the high-pass filter above:
+![](images/Edge_Detection_84.png)
+![](images/Edge_Detection_141.png)
+
+Applying edge detection WITH the hihg-pass filter above:
+![](images/Edge_Detection_84_filtered.png)
+![](images/Edge_Detection_141_filtered.png)
+
+### Method
+
+
+## 3. Deformation Nodes
+
+
+
+## Resources
+
+- IEEE 2014: [Lattice-Based Shape Tracking and Servoing of Elastic Objects](https://www.researchgate.net/profile/Antonis-Argyros/publication/309476390_Tracking_Deformable_Surfaces_That_Undergo_Topological_Changes_Using_an_RGB-D_Camera/links/5a4f46640f7e9bbfacfcf7bb/Tracking-Deformable-Surfaces-That-Undergo-Topological-Changes-Using-an-RGB-D-Camera.pdf)
+
+#### CVPR 2015: [Accurate Depth Map Estimation from a Lenslet Light Field Camera](https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2015_CVPR_paper.pdf)
+
+- use Middlebury stereo matching for benchmarking method
+- use phase shift theorem in the Fourier domain to estimate the sub-pixel shifts of sub-aperture images
+- measure similarity between subaperature and center image
+- "gradient matching costs are adaptively aggregated based on the angular coordinates of the light field camera"
+- 1 pixel difference is already a big error
+- Preprocessing
+    - reduce image noise via weighted median filter
+    -  followed by using the multi-label optimization to propagate reliable disparity labels to the weak texture regions
+- Method
+    - In multi-label optimizationstage, confident matching correspondences between the center and subaperature views are additional constraints
+        - prevents oversmoothing at edges and textured regions
+    - Estimated depth map is iteratively refined via **quadratic polynomial interpolation**
+- "approaches based on correspondence matching do not typically work well because the sub-pixel shift in the spatial domain usually involves interpolation with blurriness, and the matching costs of stereo correspondence are highly ambiguous"
+    
+**Additional Resources**
+- IEEE 2013: [Variational Light Field Analysis for
+Disparity Estimation and Super-Resolution](https://publications.lightfield-analysis.net/WG13_tpami.pdf)
+- ICCV 2013: [Line Assisted Light Field Triangulation and Stereo Matching](https://www.eecis.udel.edu/~zyu/iccv2013/ICCV13_LC.pdf)
