@@ -1,4 +1,5 @@
 """
+Findings in docs/light_field_menu.md # Working with sub aperatures
 Find the difference in subaperature across 13 by 13 grid
 """
 
@@ -62,7 +63,7 @@ def compare_imgs(img1, img2, threshold=None):
         percent_change = 100 * pixel_diff.mean() / 255  # use every pixel
 
     results = [
-        percent_change,
+        round(float(percent_change), 3),
         mean_diff,
         pixel_diff
     ]
@@ -185,29 +186,29 @@ def create_center_heatmap():
 
 def main():
     
-    # n = 3
-    # m = 166
+    n = 3
+    m = 166
 
-    # # Check that the index is less than the total images
-    # if n >= len(view_paths) or m >= len(view_paths):
-    #     raise IndexError(
-    #         f"n={n}, m={m} out of range: only {len(view_paths)} views (0-{len(view_paths) - 1})"
-    #     )
+    # Check that the index is less than the total images
+    if n >= len(view_paths) or m >= len(view_paths):
+        raise IndexError(
+            f"n={n}, m={m} out of range: only {len(view_paths)} views (0-{len(view_paths) - 1})"
+        )
 
-    # # Load images in rgb
-    # img1 = cv2.imread(view_paths[n])
-    # img2 = cv2.imread(view_paths[m])
+    # Load images in rgb
+    img1 = cv2.imread(view_paths[n])
+    img2 = cv2.imread(view_paths[m])
 
-    # img1 = cv2.cvtColor(img1, cv2.COLOR_BGR2RGB)
-    # img2 = cv2.cvtColor(img2, cv2.COLOR_BGR2RGB)
+    img1 = cv2.cvtColor(img1, cv2.COLOR_BGR2RGB)
+    img2 = cv2.cvtColor(img2, cv2.COLOR_BGR2RGB)
 
-    # # Compare difference in two images
-    # dif, results = compare_imgs(img1, img2)
+    # Compare difference in two images
+    dif, results = compare_imgs(img1, img2)
 
-    # plot_comparison(img1, img2, dif, n, m)
+    plot_comparison(img1, img2, dif, n, m)
 
-
-    # create_heatmap()
+    # Create heatmaps
+    create_heatmap()
     create_center_heatmap()
 
 

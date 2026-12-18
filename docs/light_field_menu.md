@@ -45,7 +45,9 @@ The widest FOV is 13 by 13 images wide. For inputs higher than 13, it'll just be
 User size (21 px) is larger than micro image size and reduced to 13 pixels.
 ```
 
-So using the 13 by 13 grid, I sampled and quantified the pixel differences between a set of images, testing sub aperatures that are closer and further apart. __We notice that subaperatures further apart result in a higher pixel change, giving us more information."__
+For the following figures, run `python3 subaperature_diff.py`:
+
+So using the 13 by 13 grid, I sampled and quantified the pixel differences between a set of images, testing sub aperatures that are closer and further apart. I am using `cv2.absdiff(src1, src2)` to compute the difference. __The subaperatures further apart result in a higher pixel change, giving us more information.__
 
 For the far subaperatures:
 
@@ -68,12 +70,31 @@ Now, I wanted to see the **percentage change** in pixels of different sub aperat
 
 ![](images/subaperature_heatmap.png)
 
-One interesting thing to note is that the top most corner does not have the highest pixel change because the lens is circular. This is also shown when comparing all the images to the center most image at `06_06`.
+One interesting thing to note is that the top most corner does not have the highest pixel change because the lens is circular. This is also shown when comparing all the images to the center most image at `06_06` or `image 84` (The image index is `row * 13 + col`).
 
 ![](images/subaperature_heatmap_center.png)
 
+### Results
+
+- When incorporating as much information as possible, use subaperatures that are **near but not** at the edges. Those subaperatures show more of what is "around" the object.
+
+### More Questions
+- why are the the change in the edges not greater than ones slightly inwards
+    - Need to try another image to see if the max change is consistent with this image (0227)
+
+- maybe in the future i could try using FFTs for change correlation btwn subaperatures (https://www.geeksforgeeks.org/computer-vision/fast-fourier-transform-in-image-processing/)
+
 
 ## 2. Aligning Depth Maps
+
+__Why: With a bigger range of subaperature, we can extract more information and see more "around" objects in the frame.__
+
+- with more information, and one depth map, we want to correspond the different features in the different subaperatures to the center image because the depth map is corresponding to the center image
+- there is one depth map
+
+hypothesis
+- there is only one depth map
+- maybe we can correlate the shift to a depth map shift
 
 https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2015_CVPR_paper.pdf
 
@@ -81,3 +102,31 @@ https://openaccess.thecvf.com/content_cvpr_2015/papers/Jeon_Accurate_Depth_Map_2
 ## 3. Extracting Key Points
 
 __Why: My current approach is to map the key points of each tentacle to map across the different viewpoint/subaperature. The usage of the keypoints are to create a representative representation to make the deformation node. We don't need keypoints for feature matching within a single shot because of geometric knowledge.__
+
+<br>
+
+First, I wanted to test how well classic feature extraction and matching algorithms work. I tested SIFT and ORB without any configurations.
+
+### Method
+File: [subaperature_features.py](subaperature_features.py)
+- convert to grayscale first because feature extract algorithms rely on intensity and geometry as opposed to color
+- this also allows us to use CLAHE (Contrast Limited Adaptive Histogram Equalization) to boost contrast. 
+    - I wonder if this would be useful for extracting more information against each subaperature.
+    - TODO: make a heatmap again but apply CLAHE before comparing
+
+Showing the difference of using CLAHE on center subimage #84
+![](images/CLAHE_image_diff.png)
+
+### Feature Extraction: Comparing SIFT v ORB
+
+I am using the subaperature with the most difference to the center image. According to the heatmap it is image `10 * 13 + 11 = 141` and center image 84.
+
+With `100 features`, ORB has captures more important features as opposed to noise w/ SIFT
+![](images/SIFT_feature_extraction_100.png)
+![](images/ORB_feature_extraction_100.png)
+
+With `200 features`, ORB still captures more important points, but is more concentrated at certain areas.
+![](images/SIFT_feature_extraction_200.png)
+![](images/ORB_feature_extraction_200.png)
+
+### Feature Matching
